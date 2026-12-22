@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Hind Siliguri", "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
+  --color-brand-green: #0b8000;
+  --color-brand-green-mid: #109405;
+  --color-brand-green-bright: #1ba50e;
+  --color-brand-green-soft: #e6f6e2;
+  --color-brand-yellow: #ffe928;
+  --color-brand-orange: #ff6600;
+  --color-brand-orange-bright: #ff821a;
+  --color-brand-red: #ec1c24;
+  --color-ink: #172017;
+}
+
+html {
+  font-family: "Hind Siliguri", "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  background-color: #f8faf8;
+  color: #172017;
+  overflow-x: hidden;
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbars on horizontal category strip while keeping swipe */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawerInRight {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes drawerInLeft {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes toastUp {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.animate-modal-in {
+  animation: modalIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-drawer-right {
+  animation: drawerInRight 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-drawer-left {
+  animation: drawerInLeft 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-toast-up {
+  animation: toastUp 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-modal-in,
+  .animate-drawer-right,
+  .animate-drawer-left,
+  .animate-toast-up {
+    animation: none;
+  }
+}
