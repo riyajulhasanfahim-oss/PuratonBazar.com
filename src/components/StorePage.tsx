@@ -17,7 +17,7 @@ import {
   User,
 } from 'lucide-react';
 import type { Product, StoreRecord } from '../types/marketplace';
-import { toBengaliDigits } from '../utils/marketplace';
+import { isValidImageUrl, toBengaliDigits } from '../utils/marketplace';
 import { ProductCard } from './ProductCard';
 
 interface StorePageProps {
@@ -25,6 +25,7 @@ interface StorePageProps {
   products: Product[];
   wishlistIds: string[];
   isFollowed: boolean;
+  isOwner: boolean;
   getCartQty: (productId: string) => number;
   onBack: () => void;
   onToggleFollow: (storeId: string) => void;
@@ -53,6 +54,7 @@ export function StorePage({
   products,
   wishlistIds,
   isFollowed,
+  isOwner,
   getCartQty,
   onBack,
   onToggleFollow,
@@ -68,6 +70,7 @@ export function StorePage({
   const [activeTab, setActiveTab] = useState<StoreTab>('home');
   const [storeQuery, setStoreQuery] = useState('');
   const [sortBy, setSortBy] = useState<StoreSort>('recent');
+  const [logoFailed, setLogoFailed] = useState(false);
 
   const filteredProducts = useMemo(() => {
     const q = storeQuery.trim().toLowerCase();
@@ -159,8 +162,20 @@ export function StorePage({
         <div className="max-w-[1200px] mx-auto px-3 sm:px-5 pt-4 pb-3.5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-13 h-13 sm:w-16 sm:h-16 rounded-2xl bg-white/95 text-[#0b8000] border-2 border-white/80 shadow-md flex items-center justify-center shrink-0">
-                <Store className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.2]" />
+              <div className="w-13 h-13 sm:w-16 sm:h-16 rounded-2xl bg-white/95 text-[#0b8000] border-2 border-white/80 shadow-md overflow-hidden flex items-center justify-center shrink-0">
+                {store.logoUrl && isValidImageUrl(store.logoUrl) && !logoFailed ? (
+                  <img
+                    src={store.logoUrl}
+                    alt={`${store.name} লোগো`}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setLogoFailed(true)}
+                    className="w-full h-full object-cover"
+                    data-testid="store-page-logo"
+                  />
+                ) : (
+                  <Store className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.2]" />
+                )}
               </div>
 
               <div className="min-w-0">
@@ -236,14 +251,17 @@ export function StorePage({
               <span>স্টোরে মেসেজ দিন</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => onAddProductToStore(store.name)}
-              className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/40 text-white text-[12px] font-bold flex items-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>এই স্টোরে পণ্য যোগ করুন</span>
-            </button>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => onAddProductToStore(store.name)}
+                data-testid="store-add-product-btn"
+                className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/40 text-white text-[12px] font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>এই স্টোরে পণ্য যোগ করুন</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -331,13 +349,15 @@ export function StorePage({
               {products.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-dashed border-gray-300 py-10 px-4 text-center space-y-2">
                   <p className="text-[15px] font-bold text-gray-800">এই স্টোরে এখনো কোনো পণ্য নেই</p>
-                  <button
-                    type="button"
-                    onClick={() => onAddProductToStore(store.name)}
-                    className="px-4 py-2 rounded-xl bg-[#0b8000] text-white text-xs font-bold cursor-pointer hover:bg-[#096900]"
-                  >
-                    + প্রথম পণ্য যোগ করুন
-                  </button>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => onAddProductToStore(store.name)}
+                      className="px-4 py-2 rounded-xl bg-[#0b8000] text-white text-xs font-bold cursor-pointer hover:bg-[#096900]"
+                    >
+                      + প্রথম পণ্য যোগ করুন
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div
@@ -355,7 +375,7 @@ export function StorePage({
                         onBuyNow={onBuyNow}
                         onToggleWishlist={onToggleWishlist}
                       />
-                      {product.isUserListing && onDeleteUserListing && (
+                      {isOwner && product.isUserListing && onDeleteUserListing && (
                         <button
                           type="button"
                           onClick={() => onDeleteUserListing(product.id)}
@@ -483,9 +503,9 @@ export function StorePage({
               </div>
             </div>
 
-            {hasUserListing && (
+            {isOwner && hasUserListing && (
               <div className="text-[11.5px] font-semibold text-[#096900] bg-[#eef9eb] border border-[#cceac5] rounded-lg px-3 py-2">
-                এটি আপনার তৈরি করা স্টোর — "+ এই স্টোরে পণ্য যোগ করুন" বাটনে ক্লিক করে আরও পণ্য যুক্ত করতে পারেন।
+                এটি আপনার তৈরি করা স্টোর — শুধু আপনিই এই স্টোরে পণ্য যোগ বা মুছে ফেলতে পারবেন। প্রোফাইল থেকে স্টোরের লোগো পরিবর্তন করতে পারেন।
               </div>
             )}
           </section>

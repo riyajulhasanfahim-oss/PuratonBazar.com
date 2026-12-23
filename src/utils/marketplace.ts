@@ -11,6 +11,7 @@ import type {
   OrderRecord,
   PaymentMethod,
   Product,
+  StoreRecord,
 } from '../types/marketplace';
 
 const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
@@ -314,6 +315,44 @@ export function getProductsForStore(products: Product[], storeName: string, stor
     const pStore = (p.storeName ?? p.sellerName).trim().toLowerCase();
     return pStore === targetName;
   });
+}
+
+export function isStoreOwnedByMember(
+  store: Pick<StoreRecord, 'id' | 'name' | 'ownerMemberId'>,
+  memberId: string,
+  products: Product[] = [],
+): boolean {
+  if (store.ownerMemberId) {
+    return store.ownerMemberId === memberId;
+  }
+  return products.some(
+    (p) =>
+      p.isUserListing &&
+      (p.storeId === store.id ||
+        (p.storeName ?? p.sellerName).trim().toLowerCase() === store.name.trim().toLowerCase()),
+  );
+}
+
+export function canUploadToStore(
+  storeName: string,
+  stores: StoreRecord[],
+  memberId: string,
+  allProducts: Product[] = [],
+): boolean {
+  const normalized = storeName.trim().toLowerCase();
+  if (!normalized) return true;
+  const existingStore = stores.find(
+    (s) => s.id === createStoreId(storeName) || s.name.trim().toLowerCase() === normalized,
+  );
+  if (existingStore) {
+    return isStoreOwnedByMember(existingStore, memberId, allProducts);
+  }
+  const belongsToOtherSeller = allProducts.some(
+    (p) =>
+      !p.isUserListing &&
+      (p.storeName ?? p.sellerName).trim().toLowerCase() === normalized,
+  );
+  return !belongsToOtherSeller;
 }
 
 

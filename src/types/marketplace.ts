@@ -169,6 +169,8 @@ export interface StoreRecord {
   id: string;
   name: string;
   ownerName: string;
+  ownerMemberId?: string;
+  logoUrl?: string;
   phone: string;
   location: string;
   description: string;

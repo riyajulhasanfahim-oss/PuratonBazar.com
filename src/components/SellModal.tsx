@@ -14,9 +14,11 @@ import type {
   ListingValidationErrors,
   Product,
   ProductCondition,
+  StoreRecord,
 } from '../types/marketplace';
 import {
   calculateDiscount,
+  canUploadToStore,
   createStoreId,
   isValidImageUrl,
   toBengaliDigits,
@@ -25,6 +27,10 @@ import {
 
 interface SellModalProps {
   initialStoreName?: string;
+  lockStoreName?: boolean;
+  stores?: StoreRecord[];
+  currentMemberId?: string;
+  allProducts?: Product[];
   onClose: () => void;
   onCreateListing: (product: Product) => void;
 }
@@ -53,6 +59,10 @@ const POSTIMAGES_URL = 'https://postimages.org/bn/';
 
 export function SellModal({
   initialStoreName = '',
+  lockStoreName = false,
+  stores = [],
+  currentMemberId = '',
+  allProducts = [],
   onClose,
   onCreateListing,
 }: SellModalProps) {
@@ -102,6 +112,12 @@ export function SellModal({
 
     if (trimmedStore.length < 2) {
       validationErrors.storeName = 'কমপক্ষে ২ অক্ষরের স্টোরের নাম লিখুন।';
+    } else if (
+      currentMemberId &&
+      !canUploadToStore(trimmedStore, stores, currentMemberId, allProducts)
+    ) {
+      validationErrors.storeName =
+        'এই স্টোরটি অন্য বিক্রেতার। শুধু স্টোরের মালিকই এতে পণ্য আপলোড করতে পারবেন।';
     }
 
     const trimmedUrls = imageUrls.map((u) => u.trim()).filter(Boolean);
@@ -193,31 +209,44 @@ export function SellModal({
             <div className="bg-[#f3fbf1] border border-[#cdebc6] rounded-xl p-2.5">
               <label
                 htmlFor="sell-store-name"
-                className="flex items-center gap-1.5 text-[12px] font-bold text-[#096900] mb-1"
+                className="flex items-center justify-between gap-2 text-[12px] font-bold text-[#096900] mb-1"
               >
-                <Store className="w-3.5 h-3.5" />
-                <span>দোকান / স্টোরের নাম *</span>
+                <span className="flex items-center gap-1.5">
+                  <Store className="w-3.5 h-3.5" />
+                  <span>দোকান / স্টোরের নাম *</span>
+                </span>
+                {lockStoreName && (
+                  <span className="text-[10px] font-bold bg-[#0b8000] text-white px-2 py-0.5 rounded-full">
+                    আপনার স্টোর
+                  </span>
+                )}
               </label>
               <input
                 id="sell-store-name"
                 type="text"
+                readOnly={lockStoreName}
                 value={form.storeName ?? ''}
                 onChange={(e) => {
+                  if (lockStoreName) return;
                   setForm({ ...form, storeName: e.target.value });
                   setErrors({ ...errors, storeName: undefined });
                 }}
                 placeholder="যেমন: রহিম গ্যাজেটস, ঢাকা ফার্নিচার মার্ট"
-                className={`w-full px-2.5 py-1.5 rounded-lg border bg-white outline-none text-[13px] ${
-                  errors.storeName
-                    ? 'border-[#ec1c24] focus:ring-2 focus:ring-[#ec1c24]/20'
-                    : 'border-[#9ad490] focus:border-[#0b8000] focus:ring-2 focus:ring-[#0b8000]/15'
+                className={`w-full px-2.5 py-1.5 rounded-lg border outline-none text-[13px] ${
+                  lockStoreName
+                    ? 'bg-[#e9f5e6] border-[#9ad490] text-[#095900] font-semibold cursor-default'
+                    : errors.storeName
+                      ? 'bg-white border-[#ec1c24] focus:ring-2 focus:ring-[#ec1c24]/20'
+                      : 'bg-white border-[#9ad490] focus:border-[#0b8000] focus:ring-2 focus:ring-[#0b8000]/15'
                 }`}
               />
               {errors.storeName ? (
                 <p className="mt-1 text-[11px] font-medium text-[#ec1c24]">{errors.storeName}</p>
               ) : (
                 <p className="mt-1 text-[10.5px] text-[#286320]">
-                  আপলোডে ক্লিক করলেই এই নামে আপনার স্টোর তৈরি হয়ে যাবে।
+                  {lockStoreName
+                    ? 'শুধু স্টোরের মালিক হিসেবে আপনিই এই স্টোরে পণ্য যোগ করতে পারবেন।'
+                    : 'আপলোডে ক্লিক করলেই এই নামে আপনার স্টোর তৈরি হয়ে যাবে।'}
                 </p>
               )}
             </div>

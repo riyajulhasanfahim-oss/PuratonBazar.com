@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   calculateCartTotals,
   calculateDiscount,
+  canUploadToStore,
   createOrderRecord,
   createStoreId,
   filterAndSortProducts,
@@ -13,6 +14,7 @@ import {
   getSellerAutoReply,
   getTotalUnreadMessages,
   getUnreadByCategory,
+  isStoreOwnedByMember,
   isValidImageUrl,
   toBengaliDigits,
   validateCheckoutCustomer,
@@ -332,6 +334,58 @@ test('store and direct image URL helpers work accurately', () => {
   assert.deepEqual(
     getProductsForStore(storeProducts, 'রাশেদ করিম').map((p) => p.id),
     ['p1'],
+  );
+});
+
+test('store ownership helpers restrict uploads to the store owner', () => {
+  const existingStores = [
+    {
+      id: 'store-rahim-gadgets',
+      name: 'Rahim Gadgets',
+      ownerName: 'রহিম',
+      ownerMemberId: 'member-1',
+      phone: '01711000111',
+      location: 'মিরপুর, ঢাকা',
+      description: 'Test',
+      rating: 4.8,
+      followers: 2,
+      positiveSellerPct: 96,
+      verified: true,
+      bannerTone: 'green' as const,
+      createdAt: 1000,
+    },
+  ];
+
+  // Owner can upload to their own store
+  assert.equal(
+    isStoreOwnedByMember(existingStores[0], 'member-1', SAMPLE_PRODUCTS),
+    true,
+  );
+  assert.equal(
+    canUploadToStore('Rahim Gadgets', existingStores, 'member-1', SAMPLE_PRODUCTS),
+    true,
+  );
+
+  // Another member cannot upload to Rahim Gadgets
+  assert.equal(
+    isStoreOwnedByMember(existingStores[0], 'member-2', SAMPLE_PRODUCTS),
+    false,
+  );
+  assert.equal(
+    canUploadToStore('Rahim Gadgets', existingStores, 'member-2', SAMPLE_PRODUCTS),
+    false,
+  );
+
+  // Cannot hijack another seller's non-user seed store
+  assert.equal(
+    canUploadToStore('রাশেদ করিম', existingStores, 'member-1', SAMPLE_PRODUCTS),
+    false,
+  );
+
+  // Can always create a brand new store name
+  assert.equal(
+    canUploadToStore('নতুন শপ', existingStores, 'member-1', SAMPLE_PRODUCTS),
+    true,
   );
 });
 

@@ -38,11 +38,13 @@ import type {
   UserProfile,
 } from './types/marketplace';
 import {
+  canUploadToStore,
   createStoreId,
   filterAndSortProducts,
   getProductsForStore,
   getSellerAutoReply,
   getTotalUnreadMessages,
+  isStoreOwnedByMember,
   toBengaliDigits,
 } from './utils/marketplace';
 
@@ -125,6 +127,7 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isSellOpen, setIsSellOpen] = useState(false);
   const [sellInitialStoreName, setSellInitialStoreName] = useState('');
+  const [sellLockStoreName, setSellLockStoreName] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cartInitialStep, setCartInitialStep] = useState<'cart' | 'checkout'>('cart');
   const [cartDeliveryZone, setCartDeliveryZone] = useState<DeliveryZone>('dhaka');
@@ -536,13 +539,32 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
+  const ownedStores = useMemo(
+    () => stores.filter((s) => isStoreOwnedByMember(s, profile.memberId, userListings)),
+    [stores, profile.memberId, userListings],
+  );
+
+  const handleUpdateStoreLogo = (storeId: string, logoUrl: string) => {
+    setStores((prev) =>
+      prev.map((s) => (s.id === storeId ? { ...s, logoUrl: logoUrl || undefined } : s)),
+    );
+  };
+
   const handleCreateListing = (newProduct: Product) => {
+    const targetStoreName = newProduct.storeName?.trim() || newProduct.sellerName.trim();
+    const targetStoreId = newProduct.storeId || createStoreId(targetStoreName);
+
+    // Enforce store ownership guard before saving listing
+    if (!canUploadToStore(targetStoreName, stores, profile.memberId, allProducts)) {
+      showToast('এই স্টোরটি অন্য বিক্রেতার। শুধু স্টোরের মালিকই পণ্য আপলোড করতে পারবেন।');
+      return;
+    }
+
     setUserListings((prev) => [newProduct, ...prev]);
     setIsSellOpen(false);
     setSellInitialStoreName('');
+    setSellLockStoreName(false);
 
-    const targetStoreName = newProduct.storeName?.trim() || newProduct.sellerName.trim();
-    const targetStoreId = newProduct.storeId || createStoreId(targetStoreName);
     const existingStore = stores.find(
       (s) => s.id === targetStoreId || s.name.toLowerCase() === targetStoreName.toLowerCase(),
     );
@@ -554,6 +576,7 @@ export default function App() {
             ? {
                 ...s,
                 ownerName: newProduct.sellerName,
+                ownerMemberId: s.ownerMemberId ?? profile.memberId,
                 phone: newProduct.sellerPhone,
                 location: newProduct.location,
               }
@@ -565,6 +588,7 @@ export default function App() {
         id: targetStoreId,
         name: targetStoreName,
         ownerName: newProduct.sellerName,
+        ownerMemberId: profile.memberId,
         phone: newProduct.sellerPhone,
         location: newProduct.location,
         description: `${targetStoreName} — পুরাতন বাজারের একটি যাচাইকৃত বিক্রেতা স্টোর। মানসম্মত পণ্য, ন্যায্য দাম ও দ্রুত ডেলিভারি।`,
@@ -660,6 +684,15 @@ export default function App() {
 
   // Dedicated full-page Product Order Page when a product is selected
   if (selectedProduct) {
+    const productStoreName = (selectedProduct.storeName ?? selectedProduct.sellerName)
+      .trim()
+      .toLowerCase();
+    const productStore = stores.find(
+      (s) =>
+        (selectedProduct.storeId && s.id === selectedProduct.storeId) ||
+        s.name.trim().toLowerCase() === productStoreName,
+    );
+
     return (
       <>
         <ProductPage
@@ -688,6 +721,7 @@ export default function App() {
           onBuyNow={handleBuyNow}
           onToggleWishlist={handleToggleWishlist}
           onVisitStore={(storeName, storeId) => handleOpenStore(storeName, storeId)}
+          storeLogoUrl={productStore?.logoUrl}
           onMessageSeller={handleMessageSeller}
           onShowToast={showToast}
           onDeleteUserListing={handleDeleteUserListing}
@@ -747,6 +781,8 @@ export default function App() {
       createdAt: firstProd?.createdAt ?? Date.now(),
     };
 
+    const isStoreOwner = isStoreOwnedByMember(resolvedStore, profile.memberId, userListings);
+
     return (
       <>
         <StorePage
@@ -754,6 +790,7 @@ export default function App() {
           products={storeProducts}
           wishlistIds={wishlistIds}
           isFollowed={followedStoreIds.includes(resolvedStore.id)}
+          isOwner={isStoreOwner}
           getCartQty={getCartQty}
           onBack={() => setActiveStoreRef(null)}
           onToggleFollow={handleToggleFollowStore}
@@ -763,7 +800,9 @@ export default function App() {
           onToggleWishlist={handleToggleWishlist}
           onMessageStore={handleMessageStore}
           onAddProductToStore={(storeName) => {
+            if (!isStoreOwner) return;
             setSellInitialStoreName(storeName);
+            setSellLockStoreName(true);
             setIsSellOpen(true);
           }}
           onDeleteUserListing={handleDeleteUserListing}
@@ -783,9 +822,14 @@ export default function App() {
         {isSellOpen && (
           <SellModal
             initialStoreName={sellInitialStoreName}
+            lockStoreName={sellLockStoreName}
+            stores={stores}
+            currentMemberId={profile.memberId}
+            allProducts={allProducts}
             onClose={() => {
               setIsSellOpen(false);
               setSellInitialStoreName('');
+              setSellLockStoreName(false);
             }}
             onCreateListing={handleCreateListing}
           />
@@ -844,19 +888,27 @@ export default function App() {
         className={
           hideMainHeader
             ? 'flex-1 w-full'
-            : 'flex-1 w-full max-w-[1200px] mx-auto px-2.5 sm:px-5 pt-2 sm:pt-3 pb-24 space-y-2.5 sm:space-y-4'
+            : 'flex-1 w-full max-w-[1200px] mx-auto px-2.5 sm:px-5 pt-2 sm:pt-3 pb-[72px] sm:pb-[84px] space-y-2.5 sm:space-y-4'
         }
       >
         {activeTab === 'profile' && (
           <ProfileView
             profile={profile}
             userListings={userListings}
+            ownedStores={ownedStores}
             orders={orders}
             wishlistCount={wishlistIds.length}
             unreadMessages={unreadMessages}
             recentlyViewedProducts={recentlyViewedProducts}
             featuredProduct={allProducts[0]}
             onUpdateProfile={(patch) => setProfile((prev) => ({ ...prev, ...patch }))}
+            onUpdateStoreLogo={handleUpdateStoreLogo}
+            onOpenStore={(storeName, storeId) => handleOpenStore(storeName, storeId)}
+            onAddProductToStore={(storeName) => {
+              setSellInitialStoreName(storeName);
+              setSellLockStoreName(true);
+              setIsSellOpen(true);
+            }}
             onBackHome={() => {
               setActiveTab('home');
               window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1132,7 +1184,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="animate-toast-up fixed bottom-[82px] left-1/2 -translate-x-1/2 z-40 bg-[#142014] text-white px-4 py-2.5 rounded-xl shadow-xl text-sm font-semibold whitespace-nowrap max-w-[92vw] truncate"
+          className="animate-toast-up fixed bottom-[66px] sm:bottom-[76px] left-1/2 -translate-x-1/2 z-40 bg-[#142014] text-white px-4 py-2 rounded-xl shadow-xl text-xs sm:text-sm font-semibold whitespace-nowrap max-w-[92vw] truncate"
         >
           {toast}
         </div>
@@ -1142,9 +1194,14 @@ export default function App() {
       {isSellOpen && (
         <SellModal
           initialStoreName={sellInitialStoreName}
+          lockStoreName={sellLockStoreName}
+          stores={stores}
+          currentMemberId={profile.memberId}
+          allProducts={allProducts}
           onClose={() => {
             setIsSellOpen(false);
             setSellInitialStoreName('');
+            setSellLockStoreName(false);
           }}
           onCreateListing={handleCreateListing}
         />

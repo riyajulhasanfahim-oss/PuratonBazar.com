@@ -25,7 +25,13 @@ import {
 } from 'lucide-react';
 import { CATEGORIES } from '../data/seedData';
 import type { DeliveryZone, Product } from '../types/marketplace';
-import { calculateDiscount, formatTaka, getRelatedProducts, toBengaliDigits } from '../utils/marketplace';
+import {
+  calculateDiscount,
+  formatTaka,
+  getRelatedProducts,
+  isValidImageUrl,
+  toBengaliDigits,
+} from '../utils/marketplace';
 import { BrandLogo } from './BrandLogo';
 import { ProductFallbackGraphic } from './CategoryIcons';
 import { ProductCard } from './ProductCard';
@@ -47,6 +53,7 @@ interface ProductPageProps {
   onBuyNow: (product: Product, deliveryZone: DeliveryZone) => void;
   onToggleWishlist: (productId: string) => void;
   onVisitStore: (storeName: string, storeId?: string) => void;
+  storeLogoUrl?: string;
   onMessageSeller: (product: Product) => void;
   onShowToast: (msg: string) => void;
   onDeleteUserListing?: (productId: string) => void;
@@ -131,12 +138,14 @@ export function ProductPage({
   onBuyNow,
   onToggleWishlist,
   onVisitStore,
+  storeLogoUrl,
   onMessageSeller,
   onShowToast,
   onDeleteUserListing,
 }: ProductPageProps) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+  const [storeLogoFailed, setStoreLogoFailed] = useState(false);
   const [searchValue, setSearchValue] = useState('');
   const [descExpanded, setDescExpanded] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
@@ -148,6 +157,7 @@ export function ProductPage({
   useEffect(() => {
     setActiveSlide(0);
     setFailedUrls({});
+    setStoreLogoFailed(false);
     setDescExpanded(false);
     setShowLocationPicker(false);
     const match = DELIVERY_LOCATIONS.find((l) => l.label === product.location);
@@ -639,8 +649,17 @@ export function ProductPage({
           className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 flex items-center justify-between gap-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-b from-[#0b8000] to-[#065700] border-[3px] border-[#8cd47e] flex flex-col items-center justify-center shrink-0 text-white shadow-xs">
-              {isCustomStore ? (
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-b from-[#0b8000] to-[#065700] border-[3px] border-[#8cd47e] overflow-hidden flex flex-col items-center justify-center shrink-0 text-white shadow-xs">
+              {storeLogoUrl && isValidImageUrl(storeLogoUrl) && !storeLogoFailed ? (
+                <img
+                  src={storeLogoUrl}
+                  alt={`${displayStoreName} লোগো`}
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => setStoreLogoFailed(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : isCustomStore ? (
                 <Store className="w-7 h-7 text-[#ffe928] stroke-[2.2]" />
               ) : (
                 <>

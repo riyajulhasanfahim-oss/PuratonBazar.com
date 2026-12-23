@@ -6,10 +6,12 @@ import {
   ChevronRight,
   Coins,
   CreditCard,
+  ExternalLink,
   Gift,
   Headphones,
   Heart,
   HelpCircle,
+  Link2,
   MapPin,
   MessageSquare,
   MessageSquareHeart,
@@ -20,25 +22,30 @@ import {
   Settings,
   ShoppingBag,
   Sparkles,
+  Store,
   Tag,
   Trash2,
   Truck,
   Wallet,
   X,
 } from 'lucide-react';
-import type { OrderRecord, Product, UserProfile } from '../types/marketplace';
-import { formatTaka, toBengaliDigits } from '../utils/marketplace';
+import type { OrderRecord, Product, StoreRecord, UserProfile } from '../types/marketplace';
+import { formatTaka, isValidImageUrl, toBengaliDigits } from '../utils/marketplace';
 import { ProductFallbackGraphic } from './CategoryIcons';
 
 interface ProfileViewProps {
   profile: UserProfile;
   userListings: Product[];
+  ownedStores: StoreRecord[];
   orders: OrderRecord[];
   wishlistCount: number;
   unreadMessages: number;
   recentlyViewedProducts: Product[];
   featuredProduct?: Product;
   onUpdateProfile: (patch: Partial<UserProfile>) => void;
+  onUpdateStoreLogo: (storeId: string, logoUrl: string) => void;
+  onOpenStore: (storeName: string, storeId?: string) => void;
+  onAddProductToStore: (storeName: string) => void;
   onBackHome: () => void;
   onOpenWishlist: () => void;
   onOpenMessages: () => void;
@@ -119,12 +126,16 @@ const AVATAR_PRESETS: Array<{ id: UserProfile['avatarPreset']; label: string; bg
 export function ProfileView({
   profile,
   userListings,
+  ownedStores,
   orders,
   wishlistCount,
   unreadMessages,
   recentlyViewedProducts,
   featuredProduct,
   onUpdateProfile,
+  onUpdateStoreLogo,
+  onOpenStore,
+  onAddProductToStore,
   onBackHome,
   onOpenWishlist,
   onOpenMessages,
@@ -140,7 +151,32 @@ export function ProfileView({
   const [formEmail, setFormEmail] = useState(profile.email);
   const [formAddress, setFormAddress] = useState(profile.address);
   const [formPreset, setFormPreset] = useState<UserProfile['avatarPreset']>(profile.avatarPreset);
+  const [logoDrafts, setLogoDrafts] = useState<Record<string, string>>({});
+  const [logoErrors, setLogoErrors] = useState<Record<string, string>>({});
+  const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const getLogoDraft = (store: StoreRecord) =>
+    logoDrafts[store.id] !== undefined ? logoDrafts[store.id] : store.logoUrl ?? '';
+
+  const handleSaveStoreLogo = (store: StoreRecord) => {
+    const trimmed = getLogoDraft(store).trim();
+    if (trimmed && !isValidImageUrl(trimmed)) {
+      setLogoErrors((prev) => ({
+        ...prev,
+        [store.id]: 'সঠিক ডাইরেক্ট লিঙ্ক দিন (http:// বা https:// দিয়ে শুরু)।',
+      }));
+      return;
+    }
+    setLogoErrors((prev) => ({ ...prev, [store.id]: '' }));
+    setBrokenLogos((prev) => ({ ...prev, [store.id]: false }));
+    onUpdateStoreLogo(store.id, trimmed);
+    onShowToast(
+      trimmed
+        ? `"${store.name}" এর লোগো সেভ হয়েছে!`
+        : `"${store.name}" এর লোগো সরানো হয়েছে`,
+    );
+  };
 
   const openSettings = () => {
     setFormName(profile.name);
@@ -613,6 +649,181 @@ export function ProfileView({
             </p>
           </div>
         </button>
+      </section>
+
+      {/* My Store & Logo Direct Link Card */}
+      <section
+        aria-label="আমার স্টোর ও লোগো"
+        className="mx-3 sm:mx-0 bg-white rounded-2xl border border-[#cdebc6] p-3.5 sm:p-5 space-y-3 shadow-[0_1px_4px_rgba(0,0,0,0.03)]"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-[#e6f7e2] text-[#0b8000] flex items-center justify-center shrink-0">
+              <Store className="w-4.5 h-4.5 stroke-[2.2]" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-[16px] sm:text-[18px] font-bold text-[#142014] leading-tight">
+                আমার স্টোর ও লোগো
+              </h2>
+              <p className="text-[11px] text-gray-500 truncate">
+                শুধু আপনার স্টোরেই আপনি পণ্য আপলোড করতে পারবেন
+              </p>
+            </div>
+          </div>
+
+          <a
+            href="https://postimages.org/bn/"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="profile-postimages-link"
+            className="px-2.5 py-1 rounded-lg bg-[#ff6600] hover:bg-[#e85d00] text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+          >
+            <span>লোগো আপলোড</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+
+        {ownedStores.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50/80 p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13px] font-bold text-gray-800">
+                এখনো কোনো স্টোর তৈরি করেননি
+              </div>
+              <div className="text-[11.5px] text-gray-500 mt-0.5">
+                পণ্য আপলোড করলেই আপনার নিজস্ব স্টোর তৈরি হয়ে যাবে।
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenSell}
+              className="px-3 py-1.5 rounded-lg bg-[#0b8000] hover:bg-[#096900] text-white text-[11.5px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              + স্টোর তৈরি
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {ownedStores.map((store) => {
+              const draft = getLogoDraft(store);
+              const previewUrl = draft.trim() || store.logoUrl || '';
+              const showImg =
+                isValidImageUrl(previewUrl) && !brokenLogos[`${store.id}:${previewUrl}`];
+              const err = logoErrors[store.id];
+
+              return (
+                <div
+                  key={store.id}
+                  data-testid="profile-owned-store-card"
+                  className="rounded-xl border border-gray-200 bg-[#fafcfa] p-3 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-11 h-11 rounded-xl border border-[#b9e6b1] bg-white overflow-hidden flex items-center justify-center shrink-0">
+                        {showImg ? (
+                          <img
+                            src={previewUrl}
+                            alt={`${store.name} লোগো প্রিভিউ`}
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setBrokenLogos((prev) => ({
+                                ...prev,
+                                [`${store.id}:${previewUrl}`]: true,
+                              }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Store className="w-5 h-5 text-[#0b8000]" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[14px] font-bold text-[#142014] truncate">
+                            {store.name}
+                          </span>
+                          <BadgeCheck className="w-4 h-4 text-[#1877f2] fill-[#1877f2] stroke-white shrink-0" />
+                        </div>
+                        <div className="text-[11px] text-gray-500 truncate">{store.location}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onAddProductToStore(store.name)}
+                        className="px-2.5 py-1 rounded-lg bg-[#e6f6e2] hover:bg-[#d6f0d0] text-[#096900] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        + পণ্য
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenStore(store.name, store.id)}
+                        data-testid="profile-visit-store-btn"
+                        className="px-2.5 py-1 rounded-lg border border-[#0b8000] text-[#0b8000] hover:bg-[#0b8000] hover:text-white text-[11px] font-bold cursor-pointer transition whitespace-nowrap"
+                      >
+                        স্টোর দেখুন
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Direct Link Input for Store Logo */}
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={`store-logo-url-${store.id}`}
+                      className="flex items-center gap-1 text-[11px] font-bold text-gray-700"
+                    >
+                      <Link2 className="w-3.5 h-3.5 text-[#0b8000]" />
+                      <span>স্টোর লোগোর ডাইরেক্ট লিঙ্ক</span>
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <div className="relative flex-1 min-w-0">
+                        <input
+                          id={`store-logo-url-${store.id}`}
+                          type="url"
+                          value={draft}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setLogoDrafts((prev) => ({ ...prev, [store.id]: val }));
+                            setLogoErrors((prev) => ({ ...prev, [store.id]: '' }));
+                          }}
+                          placeholder="https://i.postimg.cc/.../logo.png"
+                          className={`w-full pl-2.5 pr-7 py-1.5 rounded-lg border bg-white text-[12px] outline-none ${
+                            err
+                              ? 'border-[#ec1c24] focus:ring-2 focus:ring-[#ec1c24]/20'
+                              : 'border-gray-300 focus:border-[#0b8000]'
+                          }`}
+                        />
+                        {draft && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLogoDrafts((prev) => ({ ...prev, [store.id]: '' }));
+                              setLogoErrors((prev) => ({ ...prev, [store.id]: '' }));
+                            }}
+                            aria-label="লোগো লিঙ্ক মুছুন"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-700 flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveStoreLogo(store)}
+                        data-testid="save-store-logo-btn"
+                        className="px-3 py-1.5 rounded-lg bg-[#0b8000] hover:bg-[#096900] text-white text-[12px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        সেভ
+                      </button>
+                    </div>
+                    {err && <p className="text-[10.5px] font-semibold text-[#ec1c24]">{err}</p>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Recently Viewed Card */}
