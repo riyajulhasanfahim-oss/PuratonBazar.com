@@ -4,13 +4,16 @@ import {
   calculateCartTotals,
   calculateDiscount,
   createOrderRecord,
+  createStoreId,
   filterAndSortProducts,
   filterConversations,
   formatTaka,
+  getProductsForStore,
   getRelatedProducts,
   getSellerAutoReply,
   getTotalUnreadMessages,
   getUnreadByCategory,
+  isValidImageUrl,
   toBengaliDigits,
   validateCheckoutCustomer,
   validateListingInput,
@@ -291,4 +294,45 @@ test('messaging helpers calculate unread counts, filter categories, and auto-rep
   assert.match(getSellerAutoReply('ডেলিভারি কবে হবে?'), /ডেলিভারি/);
   assert.match(getSellerAutoReply('এটা কি এখনো আছে?', 'Samsung M31'), /Samsung M31/);
 });
+
+test('store and direct image URL helpers work accurately', () => {
+  assert.equal(isValidImageUrl('https://i.postimg.cc/abc123/phone.jpg'), true);
+  assert.equal(isValidImageUrl('http://example.com/item.png'), true);
+  assert.equal(isValidImageUrl('/assets/optimized/product_samsung_m31.webp'), true);
+  assert.equal(isValidImageUrl('javascript:alert(1)'), false);
+  assert.equal(isValidImageUrl('not-a-url'), false);
+  assert.equal(isValidImageUrl(''), false);
+
+  assert.equal(createStoreId('  Rahim Gadgets  '), 'store-rahim-gadgets');
+
+  const storeProducts: Product[] = [
+    ...SAMPLE_PRODUCTS,
+    {
+      id: 'p-store-1',
+      title: 'OnePlus 9R',
+      category: 'mobile',
+      condition: 'Used',
+      conditionLabelBn: 'ব্যবহৃত',
+      price: 22000,
+      originalPrice: 26000,
+      location: 'মিরপুর, ঢাকা',
+      sellerName: 'রহিম',
+      storeName: 'Rahim Gadgets',
+      storeId: 'store-rahim-gadgets',
+      sellerPhone: '01711000111',
+      postedAt: 'এইমাত্র',
+      description: 'ভালো ফোন',
+      createdAt: 9000,
+    },
+  ];
+  assert.deepEqual(
+    getProductsForStore(storeProducts, 'Rahim Gadgets', 'store-rahim-gadgets').map((p) => p.id),
+    ['p-store-1'],
+  );
+  assert.deepEqual(
+    getProductsForStore(storeProducts, 'রাশেদ করিম').map((p) => p.id),
+    ['p1'],
+  );
+});
+
 

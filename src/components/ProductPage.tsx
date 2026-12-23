@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Star,
+  Store,
   Tag,
   Trash2,
   Truck,
@@ -45,7 +46,7 @@ interface ProductPageProps {
   onAddToCart: (product: Product) => void;
   onBuyNow: (product: Product, deliveryZone: DeliveryZone) => void;
   onToggleWishlist: (productId: string) => void;
-  onVisitStore: (sellerName: string) => void;
+  onVisitStore: (storeName: string, storeId?: string) => void;
   onMessageSeller: (product: Product) => void;
   onShowToast: (msg: string) => void;
   onDeleteUserListing?: (productId: string) => void;
@@ -135,7 +136,7 @@ export function ProductPage({
   onDeleteUserListing,
 }: ProductPageProps) {
   const [activeSlide, setActiveSlide] = useState(0);
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
   const [searchValue, setSearchValue] = useState('');
   const [descExpanded, setDescExpanded] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
@@ -146,12 +147,26 @@ export function ProductPage({
 
   useEffect(() => {
     setActiveSlide(0);
-    setImgFailed(false);
+    setFailedUrls({});
     setDescExpanded(false);
     setShowLocationPicker(false);
     const match = DELIVERY_LOCATIONS.find((l) => l.label === product.location);
     setSelectedDelivery(match ?? DELIVERY_LOCATIONS[0]);
   }, [product.id, product.location]);
+
+  const customImages = useMemo(
+    () => (product.images ?? []).map((u) => u.trim()).filter(Boolean),
+    [product.images],
+  );
+  const hasCustomGallery = customImages.length > 0;
+  const totalSlides = hasCustomGallery ? customImages.length : GALLERY_FRAMES.length;
+  const safeSlide = Math.min(activeSlide, Math.max(0, totalSlides - 1));
+  const activeImageUrl = hasCustomGallery
+    ? customImages[safeSlide]
+    : product.image;
+  const activeImgFailed = activeImageUrl ? Boolean(failedUrls[activeImageUrl]) : true;
+  const displayStoreName = product.storeName?.trim() || product.sellerName;
+  const isCustomStore = Boolean(product.storeName && product.storeName.trim() !== 'পুরাতন বাজার');
 
   const relatedProducts = useMemo(
     () => getRelatedProducts(allProducts, product, 4),
@@ -181,7 +196,7 @@ export function ProductPage({
     onShowToast('পণ্যের লিঙ্ক কপি করা হয়েছে!');
   };
 
-  const frame = GALLERY_FRAMES[activeSlide];
+  const frame = GALLERY_FRAMES[safeSlide] ?? GALLERY_FRAMES[0];
 
   return (
     <div className="min-h-screen bg-[#f5f8f5] text-[#142014] flex flex-col">
@@ -267,18 +282,22 @@ export function ProductPage({
         {/* Top 2-Column Split: Image Gallery + Product Info */}
         <section className="bg-white rounded-2xl border border-gray-200 p-3 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)] gap-4 sm:gap-6 items-start">
-            {/* LEFT: Main Image Gallery + 5 Thumbnails */}
+            {/* LEFT: Main Image Gallery + Thumbnails */}
             <div className="space-y-2.5">
               <div className="relative aspect-square rounded-2xl overflow-hidden bg-gray-100 border border-gray-200">
-                {product.image && !imgFailed ? (
+                {activeImageUrl && !activeImgFailed ? (
                   <img
-                    src={product.image}
-                    alt={`${product.title} — ${frame.label}`}
+                    src={activeImageUrl}
+                    alt={`${product.title} — ${hasCustomGallery ? `ছবি ${safeSlide + 1}` : frame.label}`}
                     decoding="async"
                     fetchPriority="high"
                     referrerPolicy="no-referrer"
-                    onError={() => setImgFailed(true)}
-                    className={`w-full h-full object-cover transition-transform duration-300 ${frame.imgClass}`}
+                    onError={() =>
+                      setFailedUrls((prev) => ({ ...prev, [activeImageUrl]: true }))
+                    }
+                    className={`w-full h-full object-cover transition-transform duration-300 ${
+                      hasCustomGallery ? 'object-center scale-100' : frame.imgClass
+                    }`}
                   />
                 ) : (
                   <ProductFallbackGraphic
@@ -292,53 +311,107 @@ export function ProductPage({
                   <div className="-rotate-[6deg] bg-gradient-to-r from-[#d8141c] to-[#f41c24] text-white px-3.5 py-1 rounded-lg shadow-md text-center leading-tight border border-white/30">
                     <div className="text-[11.5px] sm:text-[12.5px] font-bold">ব্যবহৃত</div>
                     <div className="text-[10.5px] sm:text-[11.5px] font-semibold">
-                      {product.conditionLabelBn}
+                      {product.conditionLabelBn === 'ব্যবহৃত'
+                        ? 'ভালো অবস্থা'
+                        : product.conditionLabelBn}
                     </div>
                   </div>
                 </div>
 
-                {/* Bottom-Left Slide Counter Pill (1/5) */}
+                {/* Bottom-Left Slide Counter Pill (e.g. 1/4 or 1/5) */}
                 <div
                   data-testid="gallery-counter"
                   className="absolute bottom-3 left-3 bg-black/65 text-white text-xs sm:text-sm font-bold px-2.5 py-0.5 rounded-full backdrop-blur-xs tabular-nums"
                 >
-                  {activeSlide + 1}/{GALLERY_FRAMES.length}
+                  {safeSlide + 1}/{totalSlides}
                 </div>
               </div>
 
-              {/* 5 Interactive Thumbnails */}
-              <div className="grid grid-cols-5 gap-2">
-                {GALLERY_FRAMES.map((thumb, idx) => {
-                  const isActive = idx === activeSlide;
-                  return (
-                    <button
-                      key={thumb.id}
-                      type="button"
-                      onClick={() => setActiveSlide(idx)}
-                      aria-label={`ছবি ${idx + 1}: ${thumb.label}`}
-                      aria-pressed={isActive}
-                      className={`aspect-square rounded-xl overflow-hidden bg-gray-100 border-2 transition cursor-pointer ${
-                        isActive
-                          ? 'border-[#0b8000] ring-2 ring-[#0b8000]/20'
-                          : 'border-gray-200 hover:border-gray-400 opacity-85 hover:opacity-100'
-                      }`}
-                    >
-                      {product.image && !imgFailed ? (
-                        <img
-                          src={product.image}
-                          alt={thumb.label}
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          className={`w-full h-full object-cover ${thumb.imgClass}`}
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500">
-                          {idx + 1}
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
+              {/* Interactive Thumbnails */}
+              <div
+                className={`grid gap-2 ${
+                  hasCustomGallery
+                    ? customImages.length <= 2
+                      ? 'grid-cols-4'
+                      : customImages.length === 3
+                        ? 'grid-cols-3'
+                        : 'grid-cols-4'
+                    : 'grid-cols-5'
+                }`}
+              >
+                {hasCustomGallery
+                  ? customImages.map((imgUrl, idx) => {
+                      const isActive = idx === safeSlide;
+                      const thumbFailed = Boolean(failedUrls[imgUrl]);
+                      return (
+                        <button
+                          key={`${imgUrl}-${idx}`}
+                          type="button"
+                          onClick={() => setActiveSlide(idx)}
+                          aria-label={`ছবি ${idx + 1}`}
+                          aria-pressed={isActive}
+                          className={`aspect-square rounded-xl overflow-hidden bg-gray-100 border-2 transition cursor-pointer ${
+                            isActive
+                              ? 'border-[#0b8000] ring-2 ring-[#0b8000]/20'
+                              : 'border-gray-200 hover:border-gray-400 opacity-85 hover:opacity-100'
+                          }`}
+                        >
+                          {!thumbFailed ? (
+                            <img
+                              src={imgUrl}
+                              alt={`${product.title} ছবি ${idx + 1}`}
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedUrls((prev) => ({ ...prev, [imgUrl]: true }))
+                              }
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500">
+                              {idx + 1}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })
+                  : GALLERY_FRAMES.map((thumb, idx) => {
+                      const isActive = idx === safeSlide;
+                      return (
+                        <button
+                          key={thumb.id}
+                          type="button"
+                          onClick={() => setActiveSlide(idx)}
+                          aria-label={`ছবি ${idx + 1}: ${thumb.label}`}
+                          aria-pressed={isActive}
+                          className={`aspect-square rounded-xl overflow-hidden bg-gray-100 border-2 transition cursor-pointer ${
+                            isActive
+                              ? 'border-[#0b8000] ring-2 ring-[#0b8000]/20'
+                              : 'border-gray-200 hover:border-gray-400 opacity-85 hover:opacity-100'
+                          }`}
+                        >
+                          {product.image && !failedUrls[product.image] ? (
+                            <img
+                              src={product.image}
+                              alt={thumb.label}
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedUrls((prev) => ({
+                                  ...prev,
+                                  [product.image as string]: true,
+                                }))
+                              }
+                              className={`w-full h-full object-cover ${thumb.imgClass}`}
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500">
+                              {idx + 1}
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
               </div>
             </div>
 
@@ -567,17 +640,26 @@ export function ProductPage({
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-b from-[#0b8000] to-[#065700] border-[3px] border-[#8cd47e] flex flex-col items-center justify-center shrink-0 text-white shadow-xs">
-              <ShoppingCart className="w-5 h-5 text-[#ffe928] fill-[#ffe928]" />
-              <span className="text-[9.5px] font-bold leading-none mt-0.5 text-[#ffe928]">
-                পুরাতন
-              </span>
-              <span className="text-[9px] font-bold leading-none text-white">বাজার</span>
+              {isCustomStore ? (
+                <Store className="w-7 h-7 text-[#ffe928] stroke-[2.2]" />
+              ) : (
+                <>
+                  <ShoppingCart className="w-5 h-5 text-[#ffe928] fill-[#ffe928]" />
+                  <span className="text-[9.5px] font-bold leading-none mt-0.5 text-[#ffe928]">
+                    পুরাতন
+                  </span>
+                  <span className="text-[9px] font-bold leading-none text-white">বাজার</span>
+                </>
+              )}
             </div>
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-[18px] sm:text-[21px] font-bold text-[#142014] truncate">
-                  {product.sellerName}
+                <span
+                  data-testid="pdp-store-name"
+                  className="text-[18px] sm:text-[21px] font-bold text-[#142014] truncate"
+                >
+                  {displayStoreName}
                 </span>
                 {(product.sellerVerified ?? true) && (
                   <BadgeCheck className="w-5 h-5 text-[#1877f2] fill-[#1877f2] stroke-white shrink-0" />
@@ -585,7 +667,7 @@ export function ProductPage({
               </div>
               <div className="flex items-center gap-2 text-sm text-gray-700 font-semibold mt-0.5 tabular-nums">
                 <span className="inline-flex items-center gap-1">
-                  <span className="font-bold text-gray-900">4.7</span>
+                  <span className="font-bold text-gray-900">{rating}</span>
                   <Star className="w-4 h-4 fill-[#f5b400] text-[#f5b400]" />
                 </span>
                 <span className="text-gray-300">|</span>
@@ -596,7 +678,8 @@ export function ProductPage({
 
           <button
             type="button"
-            onClick={() => onVisitStore(product.sellerName)}
+            onClick={() => onVisitStore(displayStoreName, product.storeId)}
+            data-testid="visit-store-btn"
             className="px-3.5 sm:px-5 py-2 rounded-full border-[1.5px] border-[#0b8000] text-[#0b8000] text-xs sm:text-sm font-bold hover:bg-[#e6f6e2] transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>দোকান ভিজিট করুন</span>
@@ -622,7 +705,7 @@ export function ProductPage({
               </div>
               <button
                 type="button"
-                onClick={() => onVisitStore(product.sellerName)}
+                onClick={() => onVisitStore(displayStoreName, product.storeId)}
                 className="text-xs sm:text-sm font-bold text-[#0b8000] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>আরও দেখুন</span>

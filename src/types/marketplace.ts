@@ -36,9 +36,12 @@ export interface Product {
   price: number;
   originalPrice: number;
   image?: string;
+  images?: string[];
   fallbackVariant?: 'phone' | 'laptop' | 'cycle' | 'furniture' | 'fan' | 'fashion' | 'books' | 'home';
   location: string;
   sellerName: string;
+  storeName?: string;
+  storeId?: string;
   sellerPhone: string;
   rating?: number;
   reviewCount?: string;
@@ -70,6 +73,7 @@ export interface ListingFormInput {
   originalPrice: string;
   location: string;
   sellerName: string;
+  storeName?: string;
   sellerPhone: string;
   description: string;
 }
@@ -80,6 +84,7 @@ export interface ListingValidationErrors {
   originalPrice?: string;
   location?: string;
   sellerName?: string;
+  storeName?: string;
   sellerPhone?: string;
 }
 
@@ -159,4 +164,20 @@ export interface ConversationThread {
   linkedProductId?: string;
   messages: ChatMessage[];
 }
+
+export interface StoreRecord {
+  id: string;
+  name: string;
+  ownerName: string;
+  phone: string;
+  location: string;
+  description: string;
+  rating: number;
+  followers: number;
+  positiveSellerPct: number;
+  verified: boolean;
+  bannerTone: 'green' | 'orange' | 'teal' | 'indigo';
+  createdAt: number;
+}
+
 

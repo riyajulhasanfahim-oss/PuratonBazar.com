@@ -14,6 +14,7 @@ import { ProfileView } from './components/ProfileView';
 import { CategoriesView, WishlistView } from './components/SecondaryViews';
 import { SellModal } from './components/SellModal';
 import { MenuDrawer, NotificationsModal } from './components/SideOverlays';
+import { StorePage } from './components/StorePage';
 import { TrustStrip } from './components/TrustStrip';
 import {
   CATEGORIES,
@@ -33,10 +34,13 @@ import type {
   Product,
   ProductCondition,
   SortOption,
+  StoreRecord,
   UserProfile,
 } from './types/marketplace';
 import {
+  createStoreId,
   filterAndSortProducts,
+  getProductsForStore,
   getSellerAutoReply,
   getTotalUnreadMessages,
   toBengaliDigits,
@@ -51,7 +55,17 @@ const STORAGE_KEYS = {
   profile: 'puraton_bazar_profile_v1',
   conversations: 'puraton_bazar_conversations_v1',
   recentlyViewed: 'puraton_bazar_recently_viewed_v1',
+  stores: 'puraton_bazar_stores_v1',
+  followedStores: 'puraton_bazar_followed_stores_v1',
 };
+
+const STORE_BANNER_TONES: StoreRecord['bannerTone'][] = ['green', 'orange', 'teal', 'indigo'];
+
+function pickBannerTone(name: string): StoreRecord['bannerTone'] {
+  let sum = 0;
+  for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i);
+  return STORE_BANNER_TONES[sum % STORE_BANNER_TONES.length];
+}
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -88,10 +102,19 @@ export default function App() {
   const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() =>
     readStorage<string[]>(STORAGE_KEYS.recentlyViewed, []),
   );
+  const [stores, setStores] = useState<StoreRecord[]>(() =>
+    readStorage<StoreRecord[]>(STORAGE_KEYS.stores, []),
+  );
+  const [followedStoreIds, setFollowedStoreIds] = useState<string[]>(() =>
+    readStorage<string[]>(STORAGE_KEYS.followedStores, []),
+  );
 
   // Navigation & filter state
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [activeStoreRef, setActiveStoreRef] = useState<{ id?: string; name: string } | null>(
+    null,
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('all');
   const [selectedCondition, setSelectedCondition] = useState<'all' | ProductCondition>('all');
@@ -101,6 +124,7 @@ export default function App() {
   // Overlay states
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isSellOpen, setIsSellOpen] = useState(false);
+  const [sellInitialStoreName, setSellInitialStoreName] = useState('');
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cartInitialStep, setCartInitialStep] = useState<'cart' | 'checkout'>('cart');
   const [cartDeliveryZone, setCartDeliveryZone] = useState<DeliveryZone>('dhaka');
@@ -181,6 +205,22 @@ export default function App() {
       // Ignore storage errors
     }
   }, [recentlyViewedIds]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.stores, JSON.stringify(stores));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [stores]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.followedStores, JSON.stringify(followedStoreIds));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [followedStoreIds]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -429,26 +469,136 @@ export default function App() {
     });
   };
 
+  const handleOpenStore = (storeName: string, storeId?: string) => {
+    const trimmed = storeName.trim();
+    if (!trimmed) return;
+    setSelectedProduct(null);
+    setActiveStoreRef({ id: storeId ?? createStoreId(trimmed), name: trimmed });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleToggleFollowStore = (storeId: string) => {
+    setFollowedStoreIds((prev) => {
+      const exists = prev.includes(storeId);
+      setProfile((p) => ({
+        ...p,
+        followedStoresCount: Math.max(0, p.followedStoresCount + (exists ? -1 : 1)),
+      }));
+      showToast(exists ? 'স্টোর আনফলো করা হয়েছে' : 'স্টোরটি ফলো করা হয়েছে!');
+      return exists ? prev.filter((id) => id !== storeId) : [...prev, storeId];
+    });
+  };
+
+  const handleMessageStore = (store: StoreRecord, sampleProduct?: Product) => {
+    const existing = conversations.find((c) => c.senderName === store.name);
+    if (existing) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === existing.id
+            ? {
+                ...c,
+                linkedProductId: sampleProduct?.id ?? c.linkedProductId,
+                unreadCount: 0,
+              }
+            : c,
+        ),
+      );
+      setActiveThreadId(existing.id);
+    } else {
+      const newThreadId = `conv-store-${Date.now()}`;
+      const newThread: ConversationThread = {
+        id: newThreadId,
+        senderName: store.name,
+        category: 'chat',
+        avatarVariant: 'store',
+        avatarBg: '#e8f5e9',
+        avatarShort: store.name.slice(0, 2),
+        verified: store.verified,
+        dateLabel: 'আজ',
+        preview: `${store.name} এর সাথে চ্যাট শুরু করুন`,
+        unreadCount: 0,
+        linkedProductId: sampleProduct?.id,
+        messages: [
+          {
+            id: `welcome-${Date.now()}`,
+            sender: 'them',
+            text: `আসসালামু আলাইকুম! "${store.name}" এ আপনাকে স্বাগতম। যেকোনো পণ্যের বিষয়ে জানতে মেসেজ করুন।`,
+            timeLabel: 'এইমাত্র',
+          },
+        ],
+      };
+      setConversations((prev) => [newThread, ...prev]);
+      setActiveThreadId(newThreadId);
+    }
+    setActiveStoreRef(null);
+    setSelectedProduct(null);
+    setActiveTab('messages');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
   const handleCreateListing = (newProduct: Product) => {
     setUserListings((prev) => [newProduct, ...prev]);
     setIsSellOpen(false);
-    setActiveTab('home');
-    setSelectedCategory('all');
-    setSearchQuery('');
-    setSelectedCondition('all');
-    setSortBy('recent');
+    setSellInitialStoreName('');
+
+    const targetStoreName = newProduct.storeName?.trim() || newProduct.sellerName.trim();
+    const targetStoreId = newProduct.storeId || createStoreId(targetStoreName);
+    const existingStore = stores.find(
+      (s) => s.id === targetStoreId || s.name.toLowerCase() === targetStoreName.toLowerCase(),
+    );
+
+    if (existingStore) {
+      setStores((prev) =>
+        prev.map((s) =>
+          s.id === existingStore.id
+            ? {
+                ...s,
+                ownerName: newProduct.sellerName,
+                phone: newProduct.sellerPhone,
+                location: newProduct.location,
+              }
+            : s,
+        ),
+      );
+    } else {
+      const createdStore: StoreRecord = {
+        id: targetStoreId,
+        name: targetStoreName,
+        ownerName: newProduct.sellerName,
+        phone: newProduct.sellerPhone,
+        location: newProduct.location,
+        description: `${targetStoreName} — পুরাতন বাজারের একটি যাচাইকৃত বিক্রেতা স্টোর। মানসম্মত পণ্য, ন্যায্য দাম ও দ্রুত ডেলিভারি।`,
+        rating: 4.8,
+        followers: 1,
+        positiveSellerPct: 96,
+        verified: true,
+        bannerTone: pickBannerTone(targetStoreName),
+        createdAt: Date.now(),
+      };
+      setStores((prev) => [createdStore, ...prev]);
+    }
+
     setNotifications((prev) => [
       {
         id: `notif-${Date.now()}`,
-        title: 'বিজ্ঞাপন প্রকাশিত হয়েছে!',
-        body: `আপনার "${newProduct.title}" পণ্যটি এখন পুরাতন বাজারে দৃশ্যমান।`,
+        title: existingStore ? 'স্টোরে নতুন পণ্য যুক্ত হয়েছে!' : 'নতুন স্টোর তৈরি হয়েছে!',
+        body: `"${targetStoreName}" স্টোরে আপনার "${newProduct.title}" পণ্যটি এখন লাইভ।`,
         timeAgo: 'এইমাত্র',
         read: false,
       },
       ...prev,
     ]);
-    showToast(`"${newProduct.title}" সফলভাবে আপলোড হয়েছে!`);
-    scrollToProducts();
+
+    showToast(
+      existingStore
+        ? `"${targetStoreName}" স্টোরে পণ্য যুক্ত হয়েছে!`
+        : `"${targetStoreName}" স্টোর তৈরি হয়েছে ও পণ্য যুক্ত হয়েছে!`,
+    );
+
+    setActiveTab('home');
+    setSelectedProduct(null);
+    setActiveStoreRef({ id: existingStore?.id ?? targetStoreId, name: targetStoreName });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleDeleteUserListing = (id: string) => {
@@ -537,14 +687,7 @@ export default function App() {
           onAddToCart={handleAddToCart}
           onBuyNow={handleBuyNow}
           onToggleWishlist={handleToggleWishlist}
-          onVisitStore={(sellerName) => {
-            setSelectedProduct(null);
-            setActiveTab('home');
-            setSelectedCategory('all');
-            setShowAllProducts(true);
-            showToast(`${sellerName} এর সব পণ্য দেখছেন`);
-            scrollToProducts();
-          }}
+          onVisitStore={(storeName, storeId) => handleOpenStore(storeName, storeId)}
           onMessageSeller={handleMessageSeller}
           onShowToast={showToast}
           onDeleteUserListing={handleDeleteUserListing}
@@ -558,6 +701,94 @@ export default function App() {
           >
             {toast}
           </div>
+        )}
+
+        {isCartOpen && (
+          <CartDrawer
+            cart={cart}
+            products={allProducts}
+            initialStep={cartInitialStep}
+            initialDeliveryZone={cartDeliveryZone}
+            onClose={() => setIsCartOpen(false)}
+            onUpdateQty={handleUpdateQty}
+            onRemoveItem={handleRemoveCartItem}
+            onPlaceOrder={handlePlaceOrder}
+          />
+        )}
+      </>
+    );
+  }
+
+  // Dedicated Daraz-style Seller Storefront view
+  if (activeStoreRef) {
+    const storeProducts = getProductsForStore(
+      allProducts,
+      activeStoreRef.name,
+      activeStoreRef.id,
+    );
+    const savedStore = stores.find(
+      (s) =>
+        (activeStoreRef.id && s.id === activeStoreRef.id) ||
+        s.name.toLowerCase() === activeStoreRef.name.toLowerCase(),
+    );
+    const firstProd = storeProducts[0];
+    const resolvedStore: StoreRecord = savedStore ?? {
+      id: activeStoreRef.id ?? createStoreId(activeStoreRef.name),
+      name: activeStoreRef.name,
+      ownerName: firstProd?.sellerName ?? activeStoreRef.name,
+      phone: firstProd?.sellerPhone ?? '01700000000',
+      location: firstProd?.location ?? 'ঢাকা, বাংলাদেশ',
+      description: `${activeStoreRef.name} — পুরাতন বাজারের বিশ্বস্ত বিক্রেতা স্টোর। সরাসরি যাচাইকৃত পণ্য ও নিরাপদ ক্যাশ অন ডেলিভারি সুবিধা।`,
+      rating: firstProd?.rating ?? 4.7,
+      followers: 24,
+      positiveSellerPct: 95,
+      verified: firstProd?.sellerVerified ?? true,
+      bannerTone: pickBannerTone(activeStoreRef.name),
+      createdAt: firstProd?.createdAt ?? Date.now(),
+    };
+
+    return (
+      <>
+        <StorePage
+          store={resolvedStore}
+          products={storeProducts}
+          wishlistIds={wishlistIds}
+          isFollowed={followedStoreIds.includes(resolvedStore.id)}
+          getCartQty={getCartQty}
+          onBack={() => setActiveStoreRef(null)}
+          onToggleFollow={handleToggleFollowStore}
+          onOpenProduct={handleOpenProductPage}
+          onAddToCart={handleAddToCart}
+          onBuyNow={(p) => handleBuyNow(p)}
+          onToggleWishlist={handleToggleWishlist}
+          onMessageStore={handleMessageStore}
+          onAddProductToStore={(storeName) => {
+            setSellInitialStoreName(storeName);
+            setIsSellOpen(true);
+          }}
+          onDeleteUserListing={handleDeleteUserListing}
+          onShowToast={showToast}
+        />
+
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="animate-toast-up fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-[#142014] text-white px-4 py-2.5 rounded-xl shadow-xl text-sm font-semibold whitespace-nowrap max-w-[92vw] truncate"
+          >
+            {toast}
+          </div>
+        )}
+
+        {isSellOpen && (
+          <SellModal
+            initialStoreName={sellInitialStoreName}
+            onClose={() => {
+              setIsSellOpen(false);
+              setSellInitialStoreName('');
+            }}
+            onCreateListing={handleCreateListing}
+          />
         )}
 
         {isCartOpen && (
@@ -910,7 +1141,11 @@ export default function App() {
       {/* Modals & Drawers */}
       {isSellOpen && (
         <SellModal
-          onClose={() => setIsSellOpen(false)}
+          initialStoreName={sellInitialStoreName}
+          onClose={() => {
+            setIsSellOpen(false);
+            setSellInitialStoreName('');
+          }}
           onCreateListing={handleCreateListing}
         />
       )}

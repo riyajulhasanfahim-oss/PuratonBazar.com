@@ -289,3 +289,31 @@ export function getSellerAutoReply(userMessage: string, productTitle?: string): 
   return 'ধন্যবাদ আপনার মেসেজের জন্য! কিছুক্ষণের মধ্যেই বিস্তারিত জানাচ্ছি।';
 }
 
+export function isValidImageUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:image/')) return true;
+  if (trimmed.startsWith('/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function createStoreId(name: string): string {
+  const normalized = name.trim().toLowerCase().replace(/\s+/g, '-');
+  return `store-${normalized}`;
+}
+
+export function getProductsForStore(products: Product[], storeName: string, storeId?: string): Product[] {
+  const targetName = storeName.trim().toLowerCase();
+  return products.filter((p) => {
+    if (storeId && p.storeId === storeId) return true;
+    const pStore = (p.storeName ?? p.sellerName).trim().toLowerCase();
+    return pStore === targetName;
+  });
+}
+
+
